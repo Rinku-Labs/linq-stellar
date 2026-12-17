@@ -109,13 +109,18 @@ func run() error {
 
 		PublicAPIEnabled: cfg.PublicAPIEnabled,
 		AdminAPIKey:      cfg.AdminAPIKey,
-		ReviewerPassword:    cfg.ReviewerPassword,
+		ReviewerPassword: cfg.ReviewerPassword,
 
 		Proof: store.ProofScope{
 			IntegratorID: cfg.ProofIntegratorID, BusinessID: cfg.ProofBusinessID, Since: cfg.ProofSince,
 		},
 		ProofDemoIntegrator: cfg.ProofDemoIntegratorID,
 	}
+	srv.CORSAllowedOrigins = cfg.CORSAllowedOrigins
+	if len(srv.CORSAllowedOrigins) == 0 {
+		srv.CORSAllowedOrigins = api.DefaultCORSAllowedOrigins
+	}
+	log.Info("cors", "allowedOrigins", srv.CORSAllowedOrigins)
 	log.Info("public api", "enabled", cfg.PublicAPIEnabled, "adminKeySet", cfg.AdminAPIKey != "")
 	log.Info("reconciliation page", "enabled", cfg.ReviewerPassword != "")
 

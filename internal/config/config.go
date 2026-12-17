@@ -84,6 +84,10 @@ type Config struct {
 	// AdminAPIKey guards /admin, sent as X-Admin-Key. Empty refuses every admin
 	// request; the server still starts, so the legacy routes never depend on it.
 	AdminAPIKey string
+	// CORSAllowedOrigins, from the comma-separated CORS_ALLOWED_ORIGINS, are the
+	// browser origins allowed to read non-public routes. Nil when unset, and
+	// cmd/server then uses the Linq web apps.
+	CORSAllowedOrigins []string
 	// ReviewerPassword opens the read-only /reconciliation page. Empty means the
 	// page does not exist.
 	ReviewerPassword string
@@ -186,6 +190,7 @@ func Load() (Config, error) {
 		ProofBusinessID:            uint(integer("PROOF_BUSINESS_ID", 0)),
 		ProofDemoIntegratorID:      os.Getenv("PROOF_DEMO_INTEGRATOR_ID"),
 	}
+	c.CORSAllowedOrigins = list("CORS_ALLOWED_ORIGINS")
 
 	var problems []string
 	if c.DatabaseURL == "" {
@@ -283,6 +288,17 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// list reads a comma-separated value, dropping blanks. Nil when unset.
+func list(key string) []string {
+	var out []string
+	for _, v := range strings.Split(os.Getenv(key), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func duration(key string, fallback time.Duration) time.Duration {
