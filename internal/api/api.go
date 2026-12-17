@@ -146,10 +146,11 @@ var publicCORSPaths = map[string]bool{
 }
 
 // DefaultCORSAllowedOrigins are the Linq web apps that call this service from a
-// browser. CORS_ALLOWED_ORIGINS replaces the list when set.
+// browser. CORS_ALLOWED_ORIGINS replaces the list when set. The staging site is
+// left out: production never trusts a staging origin (security assessment F-04).
+// A staging deployment of this service sets CORS_ALLOWED_ORIGINS itself.
 var DefaultCORSAllowedOrigins = []string{
 	"https://app.uselinq.xyz",
-	"https://staging.uselinq.xyz",
 	"https://uselinq.xyz",
 	"https://www.uselinq.xyz",
 }
