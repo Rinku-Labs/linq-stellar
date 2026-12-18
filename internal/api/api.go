@@ -64,6 +64,9 @@ type Server struct {
 	// Now is the clock for credentials and rate limits. Nil means time.Now.
 	Now func() time.Time
 	Log *slog.Logger
+	// CORSAllowedOrigins may read responses from every route outside
+	// publicCORSPaths. Empty allows no cross-origin browser reads there.
+	CORSAllowedOrigins []string
 	// Wake tells the worker deployment there is something to do — a new order
 	// to watch, a pooled account to replace. Optional: without it the worker
 	// still finds both on its next pass.
@@ -125,28 +128,58 @@ func (s *Server) Routes() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	return withCORS(logRequests(s.Log, mux))
+	return s.withCORS(logRequests(s.Log, mux))
 }
 
-// withCORS lets browser clients call this service cross-origin.
+// publicCORSPaths answer any origin. Each is public by design and carries no
+// credential a browser could be tricked into sending:
 //
-// SEP-10 exists to be called from a wallet or a web app on another domain —
-// that is the whole point of publishing WEB_AUTH_ENDPOINT in a stellar.toml for
-// others to discover. Without these headers the browser blocks the response
-// before any application code sees it, and the caller gets an opaque "failed to
-// fetch" that says nothing about why.
-//
-// The origin is open because the endpoints behind it are either public
-// (stellar.toml, SEP-10 challenges, trustline lookups) or independently
-// authenticated by an API key that a browser on another origin does not hold.
-// Allowing the origin does not grant access; it only allows the reply to be
-// read.
-func withCORS(next http.Handler) http.Handler {
+//   - stellar.toml: SEP-1 requires Access-Control-Allow-Origin: * so any wallet
+//     can discover our signing keys.
+//   - /sep10/auth: SEP-10 is called by wallets on other domains; that is why
+//     WEB_AUTH_ENDPOINT is published in the toml.
+//   - /stellar/trustline: a read-only preflight anyone may run.
+var publicCORSPaths = map[string]bool{
+	"/.well-known/stellar.toml": true,
+	"/sep10/auth":               true,
+	"/stellar/trustline":        true,
+}
+
+// DefaultCORSAllowedOrigins are the Linq web apps that call this service from a
+// browser. CORS_ALLOWED_ORIGINS replaces the list when set. The staging site is
+// left out: production never trusts a staging origin (security assessment F-04).
+// A staging deployment of this service sets CORS_ALLOWED_ORIGINS itself.
+var DefaultCORSAllowedOrigins = []string{
+	"https://app.uselinq.xyz",
+	"https://uselinq.xyz",
+	"https://www.uselinq.xyz",
+}
+
+// withCORS lets browsers read responses cross-origin. The public paths above
+// answer any origin. Every other route answers only an origin in
+// s.CORSAllowedOrigins, so an unlisted site's script cannot read order, key,
+// admin or reconciliation responses. Server-to-server callers send no Origin
+// and are unaffected.
+func (s *Server) withCORS(next http.Handler) http.Handler {
+	allowed := make(map[string]bool, len(s.CORSAllowedOrigins))
+	for _, o := range s.CORSAllowedOrigins {
+		allowed[o] = true
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization")
-		w.Header().Set("Access-Control-Max-Age", "86400")
+		h := w.Header()
+		h.Add("Vary", "Origin")
+		origin := r.Header.Get("Origin")
+		switch {
+		case publicCORSPaths[r.URL.Path]:
+			h.Set("Access-Control-Allow-Origin", "*")
+		case origin != "" && allowed[origin]:
+			h.Set("Access-Control-Allow-Origin", origin)
+		}
+		if h.Get("Access-Control-Allow-Origin") != "" {
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+			h.Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization")
+			h.Set("Access-Control-Max-Age", "86400")
+		}
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -821,7 +854,6 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 	s.Log.Info("sponsored a payer's network fee", "tx", hash, "usdc", intent.Total)
 	writeJSON(w, http.StatusOK, map[string]any{"hash": hash, "feeSponsored": true})
 }
-
 
 // isAwaitingDeposit reports whether an address is a Linq deposit account that
 // is still expecting payment.

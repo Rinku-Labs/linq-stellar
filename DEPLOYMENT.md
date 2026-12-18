@@ -66,6 +66,7 @@ variable; setting it there is harmless but does nothing.
 | `PUBLIC_API_ENABLED` | off | Serves `/v1` and `/admin` when exactly `true`. Orders taken on `/v1` move money, so this is the off switch: unset it and redeploy, and those routes stop existing whatever keys were issued. The legacy `/orders` routes do not depend on it |
 | (no variable) | | With the switch on, the integrator guide is served at `/docs` and the spec at `/docs/openapi.yaml`, unauthenticated. Sources are in `docs/api/`, embedded in the binary |
 | `ADMIN_API_KEY` | empty | Sent as `X-Admin-Key` to `/admin`. Empty refuses every admin request. Generate: `openssl rand -hex 32` |
+| `CORS_ALLOWED_ORIGINS` | Linq web apps | Comma-separated browser origins that may read every route except `stellar.toml`, `/sep10/auth` and `/stellar/trustline`, which answer any origin. Unset means `https://app.uselinq.xyz`, `https://uselinq.xyz`, `https://www.uselinq.xyz`. The staging site is left out on purpose: production never trusts a staging origin, so a staging deployment sets this itself. A web app on another origin that calls `/stellar/submit` from the browser must be added here |
 | `DB_MAX_OPEN_CONNS` | `20` | Connections the server may hold to Postgres, per instance. Keep instances x this below the database's `max_connections`, leaving room for the worker |
 
 Setting up an integrator (the full key appears once, in the second response):
